@@ -13,9 +13,9 @@ juce::Colour ModuleNodeComponent::getHeaderColor() const
 {
 	if (info_.type == "Output")
 		return juce::Colour(0xfff77f00); // Warm orange
-	if (info_.type == "Generator" || info_.type == "Analog Generator" || info_.type == "FM" || info_.type == "SpectraVoice")
+	if (info_.type == "Generator" || info_.type == "Analog generator" || info_.type == "FM" || info_.type == "SpectraVoice")
 		return juce::Colour(0xff00e5ff); // Cyan / Synth
-	if (info_.type == "Filter" || info_.type == "Vocal Filter")
+	if (info_.type == "Filter" || info_.type == "Vocal filter")
 		return juce::Colour(0xff9d4edd); // Purple / Filter
 	if (info_.type == "Delay" || info_.type == "Reverb" || info_.type == "Flanger")
 		return juce::Colour(0xff06d6a0); // Teal / Time-based FX

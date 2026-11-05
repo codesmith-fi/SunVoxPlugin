@@ -46,6 +46,7 @@ private:
 
 	juce::TextButton loadButton_{"Load"};
 	juce::TextButton saveButton_{"Save"};
+	juce::TextButton optionsButton_{"Options"};
 
 	juce::TextButton presetsToggleBtn_{"Presets"};
 	juce::TextButton prevPresetBtn_{"<"};
@@ -65,6 +66,8 @@ private:
 
 	void handleLoadClicked();
 	void handleSaveClicked();
+	void handleOptionsClicked();
+	void showAboutDialog();
 	void updatePresetDisplay();
 	void updateTargetModuleSelector();
 

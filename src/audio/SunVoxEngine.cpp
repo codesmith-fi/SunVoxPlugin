@@ -41,6 +41,8 @@ SunVoxEngine::~SunVoxEngine()
 
 bool SunVoxEngine::loadLibrary(const std::string& libraryPath)
 {
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
 	if (isLibraryLoaded_)
 		return true;
 
@@ -130,7 +132,7 @@ bool SunVoxEngine::init(int sampleRate)
 	if (isInitialized_)
 		close();
 
-	std::lock_guard<std::mutex> globalLock(globalInitMutex_);
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
 
 	if (!isLibraryLoaded_ && !loadLibrary())
 		return false;
@@ -152,11 +154,11 @@ bool SunVoxEngine::init(int sampleRate)
 		}
 	}
 
-	// Acquire a dynamic slot (0..15)
-	slot_ = SlotManager::acquireSlot();
+	// Acquire a dynamic slot (0..15) — no hardcoded instance 0
+	slot_ = InstanceSlotPool::acquireSlot();
 	if (slot_ < 0)
 	{
-		std::cerr << "[SunVoxEngine] Error: All SunVox slots (0-15) are occupied!" << std::endl;
+		std::cerr << "[SunVoxEngine] Error: All SunVox instances (slots 0-15) are occupied!" << std::endl;
 		if (globalInstanceCount_ == 0)
 		{
 			sv_deinit();
@@ -172,8 +174,8 @@ bool SunVoxEngine::init(int sampleRate)
 	globalInstanceCount_++;
 	isInitialized_ = true;
 
-	std::cout << "[SunVoxEngine] Instance initialized on Slot " << slot_
-	          << " (active instances: " << globalInstanceCount_ << ")" << std::endl;
+	std::cout << "[SunVoxEngine] Instance " << slot_
+	          << " initialized (active instances: " << globalInstanceCount_ << ")" << std::endl;
 
 	createDefaultSynth();
 	return true;
@@ -181,6 +183,8 @@ bool SunVoxEngine::init(int sampleRate)
 
 bool SunVoxEngine::createDefaultSynth()
 {
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
 	if (!isInitialized_ || slot_ < 0)
 		return false;
 
@@ -193,11 +197,11 @@ bool SunVoxEngine::createDefaultSynth()
 		sv_connect_module(slot_, defaultSynthModule_, 0);
 		targetMidiModuleId_.store(defaultSynthModule_);
 		std::cout << "[SunVoxEngine] Created Generator module (" << defaultSynthModule_
-		          << ") on Slot " << slot_ << " and connected to Output (0)" << std::endl;
+		          << ") on instance " << slot_ << " and connected to Output (0)" << std::endl;
 	}
 	else
 	{
-		std::cerr << "[SunVoxEngine] Failed to create Generator module on Slot " << slot_ << std::endl;
+		std::cerr << "[SunVoxEngine] Failed to create Generator module on instance " << slot_ << std::endl;
 	}
 	sv_unlock_slot(slot_);
 
@@ -206,6 +210,8 @@ bool SunVoxEngine::createDefaultSynth()
 
 void SunVoxEngine::clearNonOutputModules()
 {
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
 	if (!isInitialized_ || slot_ < 0)
 		return;
 
@@ -227,6 +233,8 @@ void SunVoxEngine::clearNonOutputModules()
 
 bool SunVoxEngine::loadProject(const std::string& filePath)
 {
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
 	if (!isInitialized_ || slot_ < 0)
 		return false;
 
@@ -247,6 +255,8 @@ bool SunVoxEngine::loadProject(const std::string& filePath)
 
 bool SunVoxEngine::saveProject(const std::string& filePath)
 {
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
 	if (!isInitialized_ || slot_ < 0)
 		return false;
 
@@ -258,6 +268,8 @@ bool SunVoxEngine::saveProject(const std::string& filePath)
 
 int SunVoxEngine::loadModule(const std::string& filePath, int x, int y)
 {
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
 	if (!isInitialized_ || slot_ < 0)
 		return -1;
 
@@ -269,6 +281,8 @@ int SunVoxEngine::loadModule(const std::string& filePath, int x, int y)
 
 std::vector<uint8_t> SunVoxEngine::saveToMemory()
 {
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
 	std::vector<uint8_t> buffer;
 	if (!isInitialized_ || slot_ < 0)
 		return buffer;
@@ -289,6 +303,8 @@ std::vector<uint8_t> SunVoxEngine::saveToMemory()
 
 bool SunVoxEngine::loadFromMemory(const void* data, size_t size)
 {
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
 	if (!isInitialized_ || slot_ < 0 || data == nullptr || size == 0)
 		return false;
 
@@ -309,6 +325,8 @@ bool SunVoxEngine::loadFromMemory(const void* data, size_t size)
 
 std::vector<PlayableModuleInfo> SunVoxEngine::getPlayableModules()
 {
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
 	std::vector<PlayableModuleInfo> playables;
 	if (!isInitialized_ || slot_ < 0)
 		return playables;
@@ -328,10 +346,10 @@ std::vector<PlayableModuleInfo> SunVoxEngine::getPlayableModules()
 
 		bool isGenerator = (flags & SV_MODULE_FLAG_GENERATOR) != 0;
 		bool isSynthOrSampler = (typeStr == "MultiSynth" || typeStr == "MetaModule" ||
-		                         typeStr == "Generator" || typeStr == "Analog Generator" ||
+		                         typeStr == "Generator" || typeStr == "Analog generator" ||
 		                         typeStr == "FM" || typeStr == "SpectraVoice" ||
 		                         typeStr == "Sampler" || typeStr == "DrumSynth" ||
-		                         typeStr == "Kicker" || typeStr == "VPlayer");
+		                         typeStr == "Kicker" || typeStr == "Vorbis player");
 
 		if (isGenerator || isSynthOrSampler)
 		{
@@ -397,17 +415,18 @@ void SunVoxEngine::updateDefaultModuleAfterLoad()
 void SunVoxEngine::close()
 {
 	std::lock_guard<std::recursive_mutex> lock(engineMutex_);
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
 	if (isInitialized_ && slot_ >= 0)
 	{
 		resetVoiceTracks();
 		sv_stop(slot_);
 		sv_close_slot(slot_);
-		SlotManager::releaseSlot(slot_);
-		std::cout << "[SunVoxEngine] Closed Slot " << slot_ << std::endl;
+		InstanceSlotPool::releaseSlot(slot_);
+		std::cout << "[SunVoxEngine] Closed instance " << slot_ << std::endl;
 		slot_ = -1;
 		isInitialized_ = false;
 
-		std::lock_guard<std::mutex> globalLock(globalInitMutex_);
 		globalInstanceCount_--;
 		if (globalInstanceCount_ <= 0)
 		{
@@ -426,6 +445,7 @@ void SunVoxEngine::close()
 void SunVoxEngine::renderAudio(float* leftOutput, float* rightOutput, int numFrames)
 {
 	std::lock_guard<std::recursive_mutex> lock(engineMutex_);
+
 	if (!isInitialized_ || slot_ < 0 || numFrames <= 0)
 	{
 		std::fill_n(leftOutput, numFrames, 0.0f);
@@ -439,11 +459,20 @@ void SunVoxEngine::renderAudio(float* leftOutput, float* rightOutput, int numFra
 		interleavedBuffer_.resize(totalSamples, 0.0f);
 	}
 
-	uint32_t ticks = sv_get_ticks();
-
-	// Render this slot exclusively to prevent bleed between instances
 	{
-		std::lock_guard<std::mutex> audioLock(globalAudioMutex_);
+		std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
+		// Re-check under global lock in case another thread closed this instance
+		if (!isInitialized_ || slot_ < 0)
+		{
+			std::fill_n(leftOutput, numFrames, 0.0f);
+			std::fill_n(rightOutput, numFrames, 0.0f);
+			return;
+		}
+
+		uint32_t ticks = sv_get_ticks();
+
+		// Render this slot exclusively to prevent bleed between instances
 		sv_resume(slot_);
 		sv_audio_callback(interleavedBuffer_.data(), numFrames, 0, ticks);
 		sv_pause(slot_);
@@ -529,8 +558,6 @@ void SunVoxEngine::sendMidiNote(int note, int velocity, int track)
 {
 	int targetMod = targetMidiModuleId_.load();
 	if (targetMod < 0) targetMod = defaultSynthModule_;
-	if (!isInitialized_ || slot_ < 0 || targetMod < 0)
-		return;
 
 	int effectiveTrack = track;
 	if (effectiveTrack < 0)
@@ -549,6 +576,10 @@ void SunVoxEngine::sendMidiNote(int note, int velocity, int track)
 	int svVel = (velocity > 0) ? std::clamp(velocity, 1, 129) : 129;
 	int targetModule = targetMod + 1;
 
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+	if (!isInitialized_ || slot_ < 0 || targetMod < 0)
+		return;
+
 	sv_send_event(slot_, effectiveTrack, svNote, svVel, targetModule, 0, 0);
 }
 
@@ -556,8 +587,6 @@ void SunVoxEngine::sendMidiNoteOff(int track)
 {
 	int targetMod = targetMidiModuleId_.load();
 	if (targetMod < 0) targetMod = defaultSynthModule_;
-	if (!isInitialized_ || slot_ < 0 || targetMod < 0)
-		return;
 
 	if (track >= 0 && static_cast<size_t>(track) < MAX_POLYPHONY_TRACKS)
 	{
@@ -567,6 +596,11 @@ void SunVoxEngine::sendMidiNoteOff(int track)
 	}
 
 	int targetModule = targetMod + 1;
+
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+	if (!isInitialized_ || slot_ < 0 || targetMod < 0)
+		return;
+
 	sv_send_event(slot_, track, NOTECMD_NOTE_OFF, 0, targetModule, 0, 0);
 }
 
@@ -593,12 +627,13 @@ void SunVoxEngine::sendMidiNoteOn(int track, int noteNumber, float velocity)
 
 void SunVoxEngine::sendAllNotesOff()
 {
-	if (!isInitialized_ || slot_ < 0)
-		return;
-
 	int targetMod = targetMidiModuleId_.load();
 	if (targetMod < 0) targetMod = defaultSynthModule_;
 	int targetModule = (targetMod >= 0) ? (targetMod + 1) : 0;
+
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+	if (!isInitialized_ || slot_ < 0)
+		return;
 
 	sv_send_event(slot_, 0, NOTECMD_ALL_NOTES_OFF, 0, 0, 0, 0);
 
@@ -616,6 +651,8 @@ void SunVoxEngine::sendPitchBend(int track, int pitchVal)
 {
 	int targetMod = targetMidiModuleId_.load();
 	if (targetMod < 0) targetMod = defaultSynthModule_;
+
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
 	if (!isInitialized_ || slot_ < 0 || targetMod < 0)
 		return;
 
@@ -635,6 +672,8 @@ void SunVoxEngine::sendPitchBend(int track, int pitchVal)
 
 std::vector<ModuleInfo> SunVoxEngine::getActiveModules()
 {
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
 	std::vector<ModuleInfo> modules;
 	if (!isInitialized_ || slot_ < 0)
 		return modules;
@@ -682,6 +721,8 @@ std::vector<ModuleInfo> SunVoxEngine::getActiveModules()
 
 int SunVoxEngine::createModule(const std::string& type, const std::string& name, int x, int y)
 {
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
 	if (!isInitialized_ || slot_ < 0)
 		return -1;
 
@@ -693,6 +734,8 @@ int SunVoxEngine::createModule(const std::string& type, const std::string& name,
 
 bool SunVoxEngine::removeModule(int modId)
 {
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
 	if (!isInitialized_ || slot_ < 0 || modId < 0)
 		return false;
 
@@ -704,6 +747,8 @@ bool SunVoxEngine::removeModule(int modId)
 
 bool SunVoxEngine::connectModule(int source, int destination)
 {
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
 	if (!isInitialized_ || slot_ < 0 || source < 0 || destination < 0)
 		return false;
 
@@ -715,6 +760,8 @@ bool SunVoxEngine::connectModule(int source, int destination)
 
 bool SunVoxEngine::disconnectModule(int source, int destination)
 {
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
 	if (!isInitialized_ || slot_ < 0 || source < 0 || destination < 0)
 		return false;
 
@@ -767,6 +814,8 @@ bool SunVoxEngine::disconnectAllOutputs(int modId)
 
 bool SunVoxEngine::setModuleXY(int modId, int x, int y)
 {
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
 	if (!isInitialized_ || slot_ < 0 || modId < 0)
 		return false;
 
@@ -775,6 +824,8 @@ bool SunVoxEngine::setModuleXY(int modId, int x, int y)
 
 std::vector<ControllerInfo> SunVoxEngine::getModuleControllers(int modId)
 {
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
 	std::vector<ControllerInfo> controllers;
 	if (!isInitialized_ || slot_ < 0 || modId < 0)
 		return controllers;
@@ -802,6 +853,8 @@ std::vector<ControllerInfo> SunVoxEngine::getModuleControllers(int modId)
 
 void SunVoxEngine::setModuleCtlValue(int modId, int ctlId, int value)
 {
+	std::lock_guard<std::recursive_mutex> globalLock(globalSunVoxMutex_);
+
 	if (!isInitialized_ || slot_ < 0 || modId < 0 || ctlId < 0)
 		return;
 
@@ -809,4 +862,3 @@ void SunVoxEngine::setModuleCtlValue(int modId, int ctlId, int value)
 }
 
 } // namespace sunvox
-

@@ -10,7 +10,8 @@
 namespace sunvox
 {
 
-class SlotManager
+// Private process-wide pool of SunVox slots (0..15). Each SunVoxEngine owns one.
+class InstanceSlotPool
 {
 public:
 	static int acquireSlot()
@@ -117,7 +118,8 @@ public:
 	bool isInitialized() const noexcept { return isInitialized_; }
 	bool isLibraryLoaded() const noexcept { return isLibraryLoaded_; }
 	int getSampleRate() const noexcept { return sampleRate_; }
-	int getSlot() const noexcept { return slot_; }
+	/** SunVox slot index (0..15) owned by this engine instance. */
+	int getInstanceId() const noexcept { return slot_; }
 	int getDefaultSynthModule() const noexcept { return defaultSynthModule_; }
 	int getDefaultModule() const noexcept { return defaultSynthModule_; }
 
@@ -165,8 +167,8 @@ private:
 	uint32_t voiceAllocationCounter_{0};
 	mutable std::mutex voiceMutex_;
 
-	static inline std::mutex globalInitMutex_;
-	static inline std::mutex globalAudioMutex_;
+	/** Serializes all sv_* calls process-wide (ONE_THREAD + multi-instance safety). */
+	static inline std::recursive_mutex globalSunVoxMutex_;
 	static inline int globalInstanceCount_{0};
 
 	void updateDefaultModuleAfterLoad();

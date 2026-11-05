@@ -26,8 +26,9 @@ SunVoxAudioProcessorEditor::SunVoxAudioProcessorEditor(SunVoxAudioProcessor& own
 	setSize(1280, 720);
 	setWantsKeyboardFocus(true);
 
-	// Style virtual keyboard
+	// Style virtual keyboard — owns computer-key MIDI focus
 	keyboardComponent_.setKeyWidth(18.0f);
+	keyboardComponent_.setWantsKeyboardFocus(true);
 	keyboardComponent_.setColour(juce::MidiKeyboardComponent::whiteNoteColourId, juce::Colour(0xffe5e9f0));
 	keyboardComponent_.setColour(juce::MidiKeyboardComponent::blackNoteColourId, juce::Colour(0xff21252b));
 	keyboardComponent_.setColour(juce::MidiKeyboardComponent::keyDownOverlayColourId, juce::Colour(0xff2ecc71).withAlpha(0.6f));
@@ -37,7 +38,9 @@ SunVoxAudioProcessorEditor::SunVoxAudioProcessorEditor(SunVoxAudioProcessor& own
 	addAndMakeVisible(graphCanvas_);
 	graphCanvas_.refreshFromEngine();
 
-	// Inspector panel for selected module parameters
+	// Inspector panel for selected module parameters (must not steal keyboard focus)
+	inspectorPanel_.setWantsKeyboardFocus(false);
+	inspectorPanel_.setMouseClickGrabsKeyboardFocus(false);
 	addAndMakeVisible(inspectorPanel_);
 	graphCanvas_.onModuleSelected = [this](int modId) {
 		if (modId > 0)
@@ -72,6 +75,11 @@ SunVoxAudioProcessorEditor::SunVoxAudioProcessorEditor(SunVoxAudioProcessor& own
 	saveButton_.setColour(juce::TextButton::textColourOffId, juce::Colour(0xffe5e9f0));
 	saveButton_.onClick = [this] { handleSaveClicked(); };
 	addAndMakeVisible(saveButton_);
+
+	optionsButton_.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff2b323d));
+	optionsButton_.setColour(juce::TextButton::textColourOffId, juce::Colour(0xffe5e9f0));
+	optionsButton_.onClick = [this] { handleOptionsClicked(); };
+	addAndMakeVisible(optionsButton_);
 
 	// Header controls: Preset Browser toggle & quick audition
 	presetsToggleBtn_.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff2b323d));
@@ -276,6 +284,30 @@ void SunVoxAudioProcessorEditor::handleSaveClicked()
 		});
 }
 
+void SunVoxAudioProcessorEditor::handleOptionsClicked()
+{
+	juce::PopupMenu menu;
+	menu.addItem(1, "About");
+
+	menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&optionsButton_),
+		[this](int result) {
+			if (result == 1)
+				showAboutDialog();
+		});
+}
+
+void SunVoxAudioProcessorEditor::showAboutDialog()
+{
+	auto* aw = new juce::AlertWindow("About",
+	                                 "SunVoxPlugin\nby Erno Pakarinen\nv" JucePlugin_VersionString,
+	                                 juce::MessageBoxIconType::NoIcon);
+	aw->addButton("OK", 1);
+	aw->setColour(juce::AlertWindow::backgroundColourId, juce::Colour(0xff21252b));
+	aw->setColour(juce::AlertWindow::textColourId, juce::Colour(0xffe5e9f0));
+	aw->setColour(juce::AlertWindow::outlineColourId, juce::Colour(0xff3a4454));
+	aw->enterModalState(true, juce::ModalCallbackFunction::create([aw](int) { delete aw; }), true);
+}
+
 void SunVoxAudioProcessorEditor::paint(juce::Graphics& g)
 {
 	// Background
@@ -312,7 +344,7 @@ void SunVoxAudioProcessorEditor::paint(juce::Graphics& g)
 	g.setColour(juce::Colour(0xffabb2bf));
 	g.setFont(juce::FontOptions(12.5f));
 	int targetMidiMod = (engine.getActiveMidiModule() >= 0) ? engine.getActiveMidiModule() : engine.getDefaultSynthModule();
-	juce::String statusText = isOk ? "Engine: Running (Slot " + juce::String(engine.getSlot()) + ", MIDI -> #" + juce::String(targetMidiMod) + ")"
+	juce::String statusText = isOk ? "Engine: Running (MIDI -> #" + juce::String(targetMidiMod) + ")"
 	                               : "Engine: Not Initialized";
 	g.drawText(statusText, statusArea.withTrimmedLeft(18), juce::Justification::centredLeft);
 
@@ -332,13 +364,14 @@ void SunVoxAudioProcessorEditor::resized()
 	// Position Header controls
 	loadButton_.setBounds(240, 13, 56, 28);
 	saveButton_.setBounds(302, 13, 56, 28);
+	optionsButton_.setBounds(364, 13, 70, 28);
 
-	presetsToggleBtn_.setBounds(372, 13, 70, 28);
-	prevPresetBtn_.setBounds(448, 13, 26, 28);
-	currentPresetBtn_.setBounds(478, 13, 220, 28);
-	nextPresetBtn_.setBounds(702, 13, 26, 28);
+	presetsToggleBtn_.setBounds(444, 13, 70, 28);
+	prevPresetBtn_.setBounds(520, 13, 26, 28);
+	currentPresetBtn_.setBounds(550, 13, 200, 28);
+	nextPresetBtn_.setBounds(754, 13, 26, 28);
 
-	int targetModX = 740;
+	int targetModX = 792;
 	int targetModW = std::max(120, std::min(220, getWidth() - 280 - targetModX));
 	targetModuleSelector_.setBounds(targetModX, 13, targetModW, 28);
 
@@ -367,7 +400,11 @@ void SunVoxAudioProcessorEditor::resized()
 
 void SunVoxAudioProcessorEditor::mouseDown(const juce::MouseEvent&)
 {
-	grabKeyboardFocus();
+	// Prefer the virtual keyboard so QWERTY note playing keeps working after UI clicks.
+	if (keyboardComponent_.isShowing())
+		keyboardComponent_.grabKeyboardFocus();
+	else
+		grabKeyboardFocus();
 }
 
 bool SunVoxAudioProcessorEditor::keyPressed(const juce::KeyPress& key)

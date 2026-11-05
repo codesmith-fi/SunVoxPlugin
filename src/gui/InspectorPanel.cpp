@@ -8,27 +8,38 @@ ParameterRowComponent::ParameterRowComponent(int modId, const ControllerInfo& ct
 	, ctlInfo_(ctl)
 	, engine_(engine)
 {
+	// Keep computer-keyboard MIDI on the editor/virtual keyboard; never steal focus.
+	setWantsKeyboardFocus(false);
+	setMouseClickGrabsKeyboardFocus(false);
+
 	nameLabel_.setText(ctl.name, juce::dontSendNotification);
 	nameLabel_.setFont(juce::FontOptions(11.5f, juce::Font::bold));
 	nameLabel_.setColour(juce::Label::textColourId, juce::Colour(0xffd1d5db));
 	nameLabel_.setJustificationType(juce::Justification::centredLeft);
+	nameLabel_.setWantsKeyboardFocus(false);
+	nameLabel_.setMouseClickGrabsKeyboardFocus(false);
 	addAndMakeVisible(nameLabel_);
 
 	valueLabel_.setText(juce::String(ctl.currentValue), juce::dontSendNotification);
 	valueLabel_.setFont(juce::FontOptions(11.0f));
 	valueLabel_.setColour(juce::Label::textColourId, juce::Colour(0xff00e5ff));
 	valueLabel_.setJustificationType(juce::Justification::centredRight);
+	valueLabel_.setWantsKeyboardFocus(false);
+	valueLabel_.setMouseClickGrabsKeyboardFocus(false);
 	addAndMakeVisible(valueLabel_);
 
 	slider_.setSliderStyle(juce::Slider::LinearHorizontal);
 	slider_.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
 	slider_.setRange(static_cast<double>(ctl.minValue), static_cast<double>(ctl.maxValue), 1.0);
 	slider_.setValue(static_cast<double>(ctl.currentValue), juce::dontSendNotification);
+	slider_.setWantsKeyboardFocus(false);
+	slider_.setMouseClickGrabsKeyboardFocus(false);
 
 	slider_.setColour(juce::Slider::thumbColourId, juce::Colour(0xff00e5ff));
 	slider_.setColour(juce::Slider::trackColourId, juce::Colour(0xff0096c7));
 	slider_.setColour(juce::Slider::backgroundColourId, juce::Colour(0xff222834));
 
+	// Apply immediately while dragging (not only on mouse-up / note-on).
 	slider_.onValueChange = [this] {
 		int val = static_cast<int>(slider_.getValue());
 		valueLabel_.setText(juce::String(val), juce::dontSendNotification);
@@ -61,8 +72,14 @@ void ParameterRowComponent::resized()
 InspectorPanel::InspectorPanel(SunVoxEngine* engine)
 	: engine_(engine)
 {
+	setWantsKeyboardFocus(false);
+	setMouseClickGrabsKeyboardFocus(false);
+
 	viewport_.setScrollBarsShown(true, false);
+	viewport_.setWantsKeyboardFocus(false);
+	viewport_.setMouseClickGrabsKeyboardFocus(false);
 	viewport_.getVerticalScrollBar().setColour(juce::ScrollBar::thumbColourId, juce::Colour(0xff3a4454));
+	viewport_.getVerticalScrollBar().setWantsKeyboardFocus(false);
 	addAndMakeVisible(viewport_);
 }
 
@@ -117,6 +134,8 @@ void InspectorPanel::rebuildParameters()
 	}
 
 	contentComponent_ = std::make_unique<juce::Component>();
+	contentComponent_->setWantsKeyboardFocus(false);
+	contentComponent_->setMouseClickGrabsKeyboardFocus(false);
 
 	const int rowHeight = 44;
 	int y = 0;

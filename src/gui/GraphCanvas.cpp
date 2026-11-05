@@ -582,7 +582,8 @@ void GraphCanvas::showContextMenu(juce::Point<int> screenPos, juce::Point<int> c
 			switch (result)
 			{
 			case kSynthGenerator: type = "Generator"; name = "Generator"; break;
-			case kSynthAnalogGenerator: type = "Analog Generator"; name = "Analog Gen"; break;
+			// sv_new_module requires exact lib type strings (casing matters).
+			case kSynthAnalogGenerator: type = "Analog generator"; name = "Analog Gen"; break;
 			case kSynthFM: type = "FM"; name = "FM Synth"; break;
 			case kSynthSpectraVoice: type = "SpectraVoice"; name = "SpectraVoice"; break;
 
@@ -591,7 +592,7 @@ void GraphCanvas::showContextMenu(juce::Point<int> screenPos, juce::Point<int> c
 			case kEffectReverb: type = "Reverb"; name = "Reverb"; break;
 			case kEffectDistortion: type = "Distortion"; name = "Distortion"; break;
 			case kEffectFlanger: type = "Flanger"; name = "Flanger"; break;
-			case kEffectVocalFilter: type = "Vocal Filter"; name = "Vocal Filter"; break;
+			case kEffectVocalFilter: type = "Vocal filter"; name = "Vocal Filter"; break;
 
 			case kToolAmplifier: type = "Amplifier"; name = "Amplifier"; break;
 			case kToolFeedback: type = "Feedback"; name = "Feedback"; break;
